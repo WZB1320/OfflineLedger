@@ -231,23 +231,10 @@ class TransactionDao(private val db: LedgerDb) {
         return list
     }
 
-    /** 汇总。金额是密文，无法在 SQL 里 SUM，所以取出后在内存累加——几千行量级毫无压力。 */
-    fun stats(from: Long, to: Long): LedgerStats {
-        var expense = 0.0
-        var income = 0.0
-        var count = 0
-        db.readableDatabase.rawQuery(
-            "SELECT amount_enc, direction FROM txn WHERE occurred_at BETWEEN ? AND ?",
-            arrayOf(from.toString(), to.toString())
-        ).use { c ->
-            while (c.moveToNext()) {
-                val amount = FieldCipher.decrypt(c.getString(0)).toDoubleOrNull() ?: 0.0
-                if (Direction.of(c.getInt(1)) == Direction.EXPENSE) expense += amount else income += amount
-                count++
-            }
-        }
-        return LedgerStats(expense, income, count)
-    }
+    // stats 的 SQL 版实现已删（0.2.12）：refresh 原来把同一月份窗口扫了多遍
+    // （列表一遍、统计一遍、统计页又两遍），密文字段每遍都要逐行 AES 解密。
+    // 现在只查一遍全月行，列表/统计/分类占比共用 [statsOf] 这一份内存累加，
+    // 口径由单测锁死，不留第二份实现。
 
     /**
      * 记一笔「常用分类」的原始频次：category_id → 该方向上的笔数。
@@ -352,6 +339,24 @@ class TransactionDao(private val db: LedgerDb) {
     companion object {
         /** 统一金额格式，避免 25.0 / 25.00 / 25 在解密后比对不上 */
         fun formatAmount(v: Double): String = String.format(java.util.Locale.US, "%.2f", v)
+
+        /**
+         * 月度汇总的内存实现（0.2.12）：refresh 只扫一遍表，列表 / 汇总 / 分类占比
+         * 共用同一批解密后的行，这里只做累加。
+         *
+         * 口径与已删除的 SQL 版完全一致：金额解密失败的行按 0.0 计入且**计数不减**
+         * （count 数的是行数，不是成功解析的行数）——有单测锁死。
+         */
+        fun statsOf(txns: List<Transaction>): LedgerStats {
+            var expense = 0.0
+            var income = 0.0
+            var count = 0
+            for (t in txns) {
+                if (t.direction == Direction.EXPENSE) expense += t.amount else income += t.amount
+                count++
+            }
+            return LedgerStats(expense, income, count)
+        }
 
         /** 匹配候选的取数语句；列顺序必须与 Cursor.toCandidate() 一致 */
         private const val CANDIDATE_SQL =

@@ -49,6 +49,7 @@ import com.ledger.offline.data.MonthWindow
 import com.ledger.offline.data.TransactionDao
 import com.ledger.offline.data.model.Category
 import com.ledger.offline.data.model.Direction
+import com.ledger.offline.data.model.LedgerStats
 import com.ledger.offline.data.model.Transaction
 import com.ledger.offline.databinding.ActivityMainBinding
 import com.ledger.offline.parse.CategoryRule
@@ -70,6 +71,18 @@ class MainActivity : AppCompatActivity() {
 
     /** 一旦置位就停掉后续逻辑，界面停留在诊断视图上 */
     private var startupFailed = false
+
+    /**
+     * DB 查询 / 解密专用后台线程（0.2.12）。单线程即够：SQLite 本身串行，
+     * 两个并发读线程只会互相锁等，还要为线程安全多付心智成本。
+     */
+    private val ioExecutor = java.util.concurrent.Executors.newSingleThreadExecutor()
+
+    /**
+     * 刷新代次。发起 +1，回调时校验——查询进行中用户又翻月/切筛选时，
+     * 旧查询晚到的结果直接丢弃，不许覆盖新状态。
+     */
+    private var refreshGen = 0
 
     private var page = Page.FLOW
     /** 0 = 当前月，-1 = 上一个月。正数指向未来，没有账可看，所以只允许 ≤ 0 */
@@ -132,6 +145,13 @@ class MainActivity : AppCompatActivity() {
             // 建库、Keystore 解密、规则加载都在这条路上，且都是真机才有的行为
             showStartupFailure("onResume → refresh", t)
         }
+    }
+
+    override fun onDestroy() {
+        super.onDestroy()
+        // 单 Activity 常驻，这通常发生在系统回收；丢弃的是线程不是数据，
+        // 排队中的查询结果回来时 gen 校验自然把它丢弃
+        ioExecutor.shutdown()
     }
 
     // ------------------------------------------------------------ 绑定
@@ -273,12 +293,8 @@ class MainActivity : AppCompatActivity() {
         renderPage()
         renderMonthLabels()
         renderStatus()
-        renderFlow()
-        if (page == Page.STATS) renderStats()
+        refreshDataAsync()
     }
-
-    private fun monthRange(): Pair<Long, Long> =
-        ServiceLocator.monthRange(System.currentTimeMillis(), monthOffset)
 
     private fun renderMonthLabels() {
         val label = MonthWindow.label(System.currentTimeMillis(), monthOffset)
@@ -325,42 +341,129 @@ class MainActivity : AppCompatActivity() {
         )
     }
 
-    private fun renderFlow() {
-        val rules = RuleStore.classifyRules(this)
-        val (from, to) = monthRange()
-        val all = ServiceLocator.dao.queryRange(from, to, MONTH_ROW_LIMIT)
+    /**
+     * 数据链路（0.2.12 起在后台线程跑）：
+     * 一次查询取全月行 → 内存同时算列表筛选 / 分组 / 汇总 / 分类占比。
+     *
+     * 原实现每次 refresh 在主线程把同一窗口扫 4 遍（流水页 2 遍 + 统计页 2 遍），
+     * 密文字段每遍都要逐行 AES 解密，再叠加 Keystore 每字段一次 binder 取密钥——
+     * 保存一笔的观感就是「卡住两秒才回到首页」。
+     * 单遍扫描 + 密钥句柄缓存 + 后台化之后，主线程只做渲染，DB 再慢也不冻结界面。
+     *
+     * 代次校验：查询进行中用户又翻月 / 切筛选会再发起一次刷新（[refreshGen] 递增），
+     * 先前那次的结果回来直接丢弃——晚到的旧数据不许覆盖新状态。
+     */
+    private fun refreshDataAsync() {
+        val gen = ++refreshGen
+        // 状态快照必须在主线程取：进后台后用户可能已经翻了月份
+        val offset = monthOffset
+        val currentFilter = filter
+        ioExecutor.execute {
+            val result = runCatching { loadMonthPayload(offset, currentFilter) }
+            runOnUiThread {
+                result.fold(
+                    onSuccess = { if (gen == refreshGen) applyMonthPayload(it) },
+                    onFailure = { showStartupFailure("refresh(后台)", it) }
+                )
+            }
+        }
+    }
 
-        val stats = ServiceLocator.dao.stats(from, to)
+    /** 一个月窗口的完整数据包：后台线程装配、主线程渲染，两边只传这一份 */
+    private class MonthPayload(
+        val shown: List<Transaction>,
+        val groups: List<FlowList.Entry>,
+        val uncatCount: Int,
+        val stats: LedgerStats,
+        val fallbackId: String,
+        val rollup: Map<String, String>,
+        val breakdown: CategoryBreakdown.Result,
+        val colorHex: (String) -> String,
+        /** 全月是否一笔都没有（筛选后为空 ≠ 月空，统计页空态看这个） */
+        val monthEmpty: Boolean
+    )
+
+    private fun loadMonthPayload(offset: Int, currentFilter: FlowList.Filter): MonthPayload {
+        val rules = ServiceLocator.classifyRules
+        val (from, to) = ServiceLocator.monthRange(System.currentTimeMillis(), offset)
+        // 全月行一次取齐（原实现流水页与统计页各查各的，且都截断在 500 行，
+        // 超过 500 笔的月份统计是失真的；全量行也就几千行，内存毫无压力）
+        val all = ServiceLocator.dao.queryRange(from, to, Int.MAX_VALUE)
+        val rollup = ServiceLocator.categoryDao.rollupMap()
+        val fallbackId = rules.fallback.id
+        val shown = FlowList.filter(
+            all, currentFilter, MerchantNormalizer.UNKNOWN_MERCHANT, fallbackId
+        ).take(MONTH_ROW_LIMIT)
+        return MonthPayload(
+            shown = shown,
+            groups = FlowList.group(shown),
+            uncatCount = all.count {
+                FlowList.isUnclassified(it, MerchantNormalizer.UNKNOWN_MERCHANT, fallbackId)
+            },
+            stats = TransactionDao.statsOf(all),
+            fallbackId = fallbackId,
+            rollup = rollup,
+            breakdown = CategoryBreakdown.of(
+                all, rules.categories, rules.fallback,
+                MerchantNormalizer.UNKNOWN_MERCHANT, rollup
+            ),
+            colorHex = { rules.colorHex(rollup[it] ?: it) },
+            monthEmpty = all.isEmpty()
+        )
+    }
+
+    /** 渲染：只碰 View，不做任何查询。数据全部来自 [payload] */
+    private fun applyMonthPayload(payload: MonthPayload) {
+        // —— 汇总条（流水页顶部）——
         binding.tvSummaryLabel.text = getString(
             if (monthOffset == 0) R.string.stat_month_expense else R.string.stat_expense
         )
-        binding.tvExpense.text = "¥" + money(stats.expense)
-        binding.tvIncome.text = "¥" + money(stats.income)
-        val balance = stats.income - stats.expense
+        binding.tvExpense.text = "¥" + money(payload.stats.expense)
+        binding.tvIncome.text = "¥" + money(payload.stats.income)
+        val balance = payload.stats.income - payload.stats.expense
         binding.tvBalance.text = (if (balance >= 0) "+" else "-") + "¥" + money(kotlin.math.abs(balance))
 
-        val uncat = all.count {
-            FlowList.isUnclassified(it, MerchantNormalizer.UNKNOWN_MERCHANT, rules.fallback.id)
-        }
-        binding.chipUncat.text = getString(R.string.filter_uncat, uncat)
+        binding.chipUncat.text = getString(R.string.filter_uncat, payload.uncatCount)
         renderChips()
 
-        val shown = FlowList.filter(all, filter, MerchantNormalizer.UNKNOWN_MERCHANT, rules.fallback.id)
-        // 记录可能落在二级（txn.category_id 指向最细粒度），圆点颜色取其一级的识别色
-        val rollup = ServiceLocator.categoryDao.rollupMap()
-        flowAdapter.submit(FlowList.group(shown), { rules.colorHex(rollup[it] ?: it) }, rules.fallback.id)
+        // —— 流水列表 ——
+        flowAdapter.submit(payload.groups, payload.colorHex, payload.fallbackId)
 
         // 选中的那一行可能已经不在窗口里了：改了时间翻到别的月、删掉、或切了筛选。
         // 不清的话会出现「有一行高亮着，但屏幕上找不到它」的状态。
         val selected = flowAdapter.selectedId()
-        if (selected != null && shown.none { it.id == selected }) {
+        if (selected != null && payload.shown.none { it.id == selected }) {
             flowAdapter.setSelected(null)
         }
 
-        binding.tvEmpty.visibility = if (shown.isEmpty()) View.VISIBLE else View.GONE
-        binding.recycler.visibility = if (shown.isEmpty()) View.GONE else View.VISIBLE
+        binding.tvEmpty.visibility = if (payload.shown.isEmpty()) View.VISIBLE else View.GONE
+        binding.recycler.visibility = if (payload.shown.isEmpty()) View.GONE else View.VISIBLE
 
-        revealPendingRow(shown)
+        revealPendingRow(payload.shown)
+
+        // —— 统计页（数字与列表共用同一次查询）——
+        binding.tvStatExpense.text = "¥" + money(payload.stats.expense)
+        binding.tvStatIncome.text = "¥" + money(payload.stats.income)
+        val balance2 = payload.stats.income - payload.stats.expense
+        binding.tvStatBalance.text = (if (balance2 >= 0) "+" else "-") + "¥" + money(kotlin.math.abs(balance2))
+
+        val result = payload.breakdown
+        binding.tvStatCount.text = getString(R.string.stat_count_hint, result.count)
+        statAdapter.submit(result.slices)
+
+        // 验收卡：条形按「占验收线的比例」画，一眼看出还有多少余量
+        binding.tvCheckTitle.text = getString(R.string.check_title) + "　¥" + money(result.unclassifiedAmount) +
+            " · " + String.format(Locale.US, "%.1f%%", result.unclassifiedRatio * 100)
+        val ok = result.accepted()
+        binding.tvCheckVerdict.text = getString(if (ok) R.string.check_ok else R.string.check_fail)
+        binding.tvCheckVerdict.setTextColor(getColor(if (ok) R.color.income else R.color.expense))
+        val used = (result.unclassifiedRatio / CategoryBreakdown.ACCEPT_RATIO).coerceIn(0.0, 1.0)
+        binding.vCheckFill.layoutParams = android.widget.LinearLayout.LayoutParams(
+            0, android.widget.LinearLayout.LayoutParams.MATCH_PARENT, used.toFloat()
+        )
+        binding.vCheckFill.setBackgroundColor(getColor(if (ok) R.color.income else R.color.expense))
+
+        binding.tvStatEmpty.visibility = if (payload.monthEmpty) View.VISIBLE else View.GONE
     }
 
     /**
@@ -395,40 +498,6 @@ class MainActivity : AppCompatActivity() {
         chip.setBackgroundResource(if (on) R.drawable.bg_chip_on else R.drawable.bg_chip)
         chip.setTextColor(getColor(if (on) R.color.brand else R.color.text_secondary))
         chip.setTypeface(null, if (on) Typeface.BOLD else Typeface.NORMAL)
-    }
-
-    private fun renderStats() {
-        val rules = RuleStore.classifyRules(this)
-        val (from, to) = monthRange()
-        val all = ServiceLocator.dao.queryRange(from, to, MONTH_ROW_LIMIT)
-
-        val stats = ServiceLocator.dao.stats(from, to)
-        binding.tvStatExpense.text = "¥" + money(stats.expense)
-        binding.tvStatIncome.text = "¥" + money(stats.income)
-        val balance = stats.income - stats.expense
-        binding.tvStatBalance.text = (if (balance >= 0) "+" else "-") + "¥" + money(kotlin.math.abs(balance))
-
-        val result = CategoryBreakdown.of(
-            all, rules.categories, rules.fallback, MerchantNormalizer.UNKNOWN_MERCHANT,
-            // 记在二级的账按一级聚合出条形，明细仍留在流水里
-            ServiceLocator.categoryDao.rollupMap()
-        )
-        binding.tvStatCount.text = getString(R.string.stat_count_hint, result.count)
-        statAdapter.submit(result.slices)
-
-        // 验收卡：条形按「占验收线的比例」画，一眼看出还有多少余量
-        binding.tvCheckTitle.text = getString(R.string.check_title) + "　¥" + money(result.unclassifiedAmount) +
-            " · " + String.format(Locale.US, "%.1f%%", result.unclassifiedRatio * 100)
-        val ok = result.accepted()
-        binding.tvCheckVerdict.text = getString(if (ok) R.string.check_ok else R.string.check_fail)
-        binding.tvCheckVerdict.setTextColor(getColor(if (ok) R.color.income else R.color.expense))
-        val used = (result.unclassifiedRatio / CategoryBreakdown.ACCEPT_RATIO).coerceIn(0.0, 1.0)
-        binding.vCheckFill.layoutParams = android.widget.LinearLayout.LayoutParams(
-            0, android.widget.LinearLayout.LayoutParams.MATCH_PARENT, used.toFloat()
-        )
-        binding.vCheckFill.setBackgroundColor(getColor(if (ok) R.color.income else R.color.expense))
-
-        binding.tvStatEmpty.visibility = if (all.isEmpty()) View.VISIBLE else View.GONE
     }
 
     // ------------------------------------------------------------ 记一笔

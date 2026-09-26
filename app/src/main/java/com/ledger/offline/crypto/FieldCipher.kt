@@ -39,10 +39,37 @@ object FieldCipher {
         KeyStore.getInstance(PROVIDER).apply { load(null) }
     }
 
+    // ---------------------------------------------------------------- 密钥句柄缓存
+
+    /**
+     * Keystore 密钥句柄的进程内缓存（0.2.12 流畅度优化的主修复）。
+     *
+     * [keyStore.getEntry] 不是一次内存查找：它要跨 binder 向系统 keystore 服务
+     * 请求密钥材料，单次毫秒级。原来每个字段加/解密都取一次，列表刷新是
+     * 「几百行 × 每行两字段 × 扫表多遍」——上千次 binder 往返叠成了用户可感知
+     * 的秒级卡顿（0.2.11 实测：保存后约 2 秒才回到首页）。
+     *
+     * 缓存安全的前提：密钥在进程存活期间不会从 Keystore 消失（不设生物认证、
+     * 不设有效期，见上面的密钥策略），句柄取一次可一直复用。缓存字段标 @Volatile，
+     * 因为 0.2.12 起 DB 读写移到了后台线程，多线程会并发进来。
+     */
+    @Volatile
+    private var cachedAesKey: SecretKey? = null
+
+    @Volatile
+    private var cachedHmacKey: SecretKey? = null
+
     // ---------------------------------------------------------------- AES
 
     private fun aesKey(): SecretKey {
-        (keyStore.getEntry(AES_ALIAS, null) as? KeyStore.SecretKeyEntry)?.let { return it.secretKey }
+        cachedAesKey?.let { return it }
+        val key = (keyStore.getEntry(AES_ALIAS, null) as? KeyStore.SecretKeyEntry)?.secretKey
+            ?: generateAesKey()
+        cachedAesKey = key
+        return key
+    }
+
+    private fun generateAesKey(): SecretKey {
         val generator = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, PROVIDER)
         generator.init(
             KeyGenParameterSpec.Builder(
@@ -89,7 +116,14 @@ object FieldCipher {
      * 用 Keystore 里的 HMAC 密钥做单向散列，攻击者拿到数据库文件也算不出原文。
      */
     private fun hmacKey(): SecretKey {
-        (keyStore.getEntry(HMAC_ALIAS, null) as? KeyStore.SecretKeyEntry)?.let { return it.secretKey }
+        cachedHmacKey?.let { return it }
+        val key = (keyStore.getEntry(HMAC_ALIAS, null) as? KeyStore.SecretKeyEntry)?.secretKey
+            ?: generateHmacKey()
+        cachedHmacKey = key
+        return key
+    }
+
+    private fun generateHmacKey(): SecretKey {
         val generator = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_HMAC_SHA256, PROVIDER)
         generator.init(
             KeyGenParameterSpec.Builder(HMAC_ALIAS, KeyProperties.PURPOSE_SIGN).build()
