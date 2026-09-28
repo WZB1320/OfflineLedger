@@ -358,14 +358,22 @@ class MainActivity : AppCompatActivity() {
         // 状态快照必须在主线程取：进后台后用户可能已经翻了月份
         val offset = monthOffset
         val currentFilter = filter
-        ioExecutor.execute {
-            val result = runCatching { loadMonthPayload(offset, currentFilter) }
-            runOnUiThread {
-                result.fold(
-                    onSuccess = { if (gen == refreshGen) applyMonthPayload(it) },
-                    onFailure = { showStartupFailure("refresh(后台)", it) }
-                )
+        try {
+            ioExecutor.execute {
+                val result = runCatching { loadMonthPayload(offset, currentFilter) }
+                runOnUiThread {
+                    // Activity 可能在后台查询期间被系统回收：销毁后操作 view
+                    // 无意义，isFinishing/isDestroyed 拦掉避免触发表项错乱
+                    if (isFinishing || isDestroyed) return@runOnUiThread
+                    result.fold(
+                        onSuccess = { if (gen == refreshGen) applyMonthPayload(it) },
+                        onFailure = { showStartupFailure("refresh(后台)", it) }
+                    )
+                }
             }
+        } catch (e: java.util.concurrent.RejectedExecutionException) {
+            // onDestroy 后 ioExecutor 已 shutdown，排队中的 refresh 会被拒——
+            // Activity 都没了，丢弃即可
         }
     }
 

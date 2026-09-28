@@ -50,9 +50,16 @@ object FieldCipher {
      * 的秒级卡顿（0.2.11 实测：保存后约 2 秒才回到首页）。
      *
      * 缓存安全的前提：密钥在进程存活期间不会从 Keystore 消失（不设生物认证、
-     * 不设有效期，见上面的密钥策略），句柄取一次可一直复用。缓存字段标 @Volatile，
-     * 因为 0.2.12 起 DB 读写移到了后台线程，多线程会并发进来。
+     * 不设有效期，见上面的密钥策略），句柄取一次可一直复用。
+     *
+     * 同步锁（0.2.12 修订）：后台线程与通知采集线程可能并发首次访问，
+     * check-then-act 无锁会导致两个线程各自 [generateAesKey]——
+     * KeyGenerator 对已存在的 alias 默认**覆盖**，后生成的密钥解不开
+     * 先前加密的数据，造成不可逆的数据损坏。整段 check-generate-cache
+     * 必须原子，用 companion 级锁保证一把进去。
      */
+    private val keyInitLock = Any()
+
     @Volatile
     private var cachedAesKey: SecretKey? = null
 
@@ -61,12 +68,12 @@ object FieldCipher {
 
     // ---------------------------------------------------------------- AES
 
-    private fun aesKey(): SecretKey {
-        cachedAesKey?.let { return it }
+    private fun aesKey(): SecretKey = synchronized(keyInitLock) {
+        cachedAesKey?.let { return@synchronized it }
         val key = (keyStore.getEntry(AES_ALIAS, null) as? KeyStore.SecretKeyEntry)?.secretKey
             ?: generateAesKey()
         cachedAesKey = key
-        return key
+        key
     }
 
     private fun generateAesKey(): SecretKey {
@@ -115,12 +122,12 @@ object FieldCipher {
      * 用于「去重指纹」和「商户名索引」：既要能当索引查，又不能明文落库。
      * 用 Keystore 里的 HMAC 密钥做单向散列，攻击者拿到数据库文件也算不出原文。
      */
-    private fun hmacKey(): SecretKey {
-        cachedHmacKey?.let { return it }
+    private fun hmacKey(): SecretKey = synchronized(keyInitLock) {
+        cachedHmacKey?.let { return@synchronized it }
         val key = (keyStore.getEntry(HMAC_ALIAS, null) as? KeyStore.SecretKeyEntry)?.secretKey
             ?: generateHmacKey()
         cachedHmacKey = key
-        return key
+        key
     }
 
     private fun generateHmacKey(): SecretKey {
