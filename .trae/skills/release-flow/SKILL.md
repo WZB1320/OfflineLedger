@@ -76,3 +76,8 @@ python tools/verify_launch.py dist/app-plus-debug.apk app/src/main
   `./gradlew --stop` 后删除仓库内 `.gradle/configuration-cache`，再构建。
 - 构建输出显示 EXIT=0 但 dist 时间戳是旧的：检查是否曾有被后台化的构建
   仍在运行，等待日志出现 `BUILD SUCCESSFUL` 与「已同步产物」两行再验证。
+- `check-tests.ps1` 在 PS5 报 `string is missing the terminator` 或
+  XML 强转失败（中文测试名乱码）：PS5 对无 BOM 的 .ps1 按 GBK 解析。
+  该脚本必须保存为 **UTF-8 with BOM**（Edit 工具若剥掉 BOM，用
+  `[System.IO.File]::WriteAllBytes` 把 EF BB BF 补回头部）；脚本内读
+  XML 必须 `Get-Content -Encoding UTF8`。首次演练即因此修复过一次。

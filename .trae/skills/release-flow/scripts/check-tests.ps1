@@ -1,4 +1,4 @@
-# 汇总双 flavor 单元测试结果。不启动 gradle，只读已生成的 test-results XML；
+﻿# 汇总双 flavor 单元测试结果。不启动 gradle，只读已生成的 test-results XML；
 # 任一 flavor 有 failure/error，或根本没找到结果目录，即以非零退出。
 # 用法：先跑 tools/build.sh :app:testOfflineDebugUnitTest :app:testPlusDebugUnitTest，
 # 再执行本脚本。
@@ -13,7 +13,9 @@ function Get-FlavorSummary($dir) {
     }
     $tests = 0; $bad = 0
     Get-ChildItem -Recurse $dir -Filter 'TEST-*.xml' | ForEach-Object {
-        $x = [xml](Get-Content $_.FullName -Raw)
+        # 必须显式 UTF8：PS5 默认按系统 ANSI(GBK) 读文件，中文测试名会乱码，
+        # 乱码字节可能吞掉属性引号导致 XML 强转失败。
+        $x = [xml](Get-Content $_.FullName -Raw -Encoding UTF8)
         $tests += [int]$x.testsuite.tests
         $bad += [int]$x.testsuite.failures + [int]$x.testsuite.errors
     }
