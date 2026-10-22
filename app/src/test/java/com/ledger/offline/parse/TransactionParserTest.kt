@@ -17,7 +17,7 @@ class TransactionParserTest {
         packages = listOf("com.tencent.mm"),
         ignore = listOf("红包", "零钱通收益"),
         amountPattern = "(?:¥|￥)\\s?([0-9][0-9,]*(?:\\.[0-9]{1,2})?)",
-        expense = listOf("已支付", "支付成功", "付款成功"),
+        expense = listOf("已支付", "支付成功", "付款成功", "已扣款", "已扣费"),
         income = listOf("已收款", "收款到账", "退款"),
         merchants = listOf(
             "(?:向|付给|付款给)\\s*([^，,。\\s]+)",
@@ -60,6 +60,19 @@ class TransactionParserTest {
         val parsed = TransactionParser.parse(wechat, "微信支付", "已支付¥25.00", 0L).txn
         assertNotNull(parsed)
         assertEquals("", parsed!!.merchantRaw)
+    }
+
+    @Test
+    fun `微信免密扣款通知已扣费能解析`() {
+        // 微信免密/自动扣款的通知文案是「已扣费¥15.80」（费），不是「已扣款」（款）。
+        // 0.2.12 之前规则只写了「已扣款」，一字之差导致 DropReason.NO_DIRECTION，
+        // 用户实测免密扣款全部漏采。v7 规则补了「已扣费」。
+        val parsed = TransactionParser.parse(wechat, "微信支付", "已扣费¥15.80", 0L).txn
+        assertNotNull(parsed)
+        assertEquals(Direction.EXPENSE, parsed!!.direction)
+        assertEquals(15.80, parsed.amount, 1e-9)
+        // 扣款通知不带商户名：merchantRaw 为空，不是把「微信支付」当商户
+        assertEquals("", parsed.merchantRaw)
     }
 
     @Test

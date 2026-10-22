@@ -1,7 +1,7 @@
 {
-  "version": 6,
-  "updatedAt": "2026-09-17",
-  "note": "解析规则全部外置在此文件中。微信/支付宝改版后，只需更新本文件并放到 filesDir/parser_rules.json 即可热替换，无需重新编译 APK。v5：支付宝导入档案用真实导出 CSV 完成校准。v6：新增 placeholderPolicy（0 元「下单占位行」的识别签名）与 policies.refund（退款只计数不冲减），两条口径均附实测依据，不再靠代码里的隐式行为。",
+  "version": 7,
+  "updatedAt": "2026-09-28",
+  "note": "解析规则全部外置在此文件中。微信/支付宝改版后，只需更新本文件并放到 filesDir/parser_rules.json 即可热替换，无需重新编译 APK。v5：支付宝导入档案用真实导出 CSV 完成校准。v6：新增 placeholderPolicy（0 元「下单占位行」的识别签名）与 policies.refund（退款只计数不冲减），两条口径均附实测依据，不再靠代码里的隐式行为。v7：微信 expense 关键词补「已扣费」（免密/自动扣款通知文案，原规则只有「已扣款」一字之差导致 NO_DIRECTION drop）。",
   "sources": [
     {
       "id": "wechat",
@@ -11,7 +11,7 @@
       "ignoreIfContains": ["红包", "零钱通收益", "收款方已收款", "已退还"],
       "amountPattern": "(?:¥|￥)\\s?([0-9][0-9,]*(?:\\.[0-9]{1,2})?)",
       "direction": {
-        "expense": ["已支付", "支付成功", "付款成功", "支出", "向你收款", "已扣款"],
+        "expense": ["已支付", "支付成功", "付款成功", "支出", "向你收款", "已扣款", "已扣费"],
         "income": ["已收款", "收款到账", "退款", "入账", "收到", "已到账"]
       },
       "merchantPatterns": [
