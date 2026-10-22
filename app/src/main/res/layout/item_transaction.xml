@@ -49,8 +49,15 @@
                 android:gravity="center_vertical"
                 android:orientation="horizontal">
 
+                <!--
+                  大字主标题（0.2.14 起）：显示**分类名**（最细粒度，二级则二级名、
+                  一级则一级名，如「零食饮料」「房贷」）。
+                  原来这里放商户名——用户实际扫账时先关心「这笔花在什么类别」，
+                  商户名下沉到下面标签行。未识别记录的醒目提醒由标签行橙色
+                  「未识别商户 · 待修正」+ 浅底色 + 空心圆点共同承担。
+                -->
                 <TextView
-                    android:id="@+id/tvMerchant"
+                    android:id="@+id/tvCategory"
                     android:layout_width="0dp"
                     android:layout_height="wrap_content"
                     android:layout_weight="1"

@@ -2,9 +2,13 @@ package com.ledger.offline.ui
 
 import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
+import android.text.SpannableStringBuilder
+import android.text.Spanned
+import android.text.style.ForegroundColorSpan
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
+import androidx.core.content.ContextCompat
 import androidx.recyclerview.widget.RecyclerView
 import com.ledger.offline.R
 import com.ledger.offline.classify.MerchantNormalizer
@@ -118,10 +122,8 @@ class TransactionAdapter(
 
             val unknown =
                 FlowList.isUnclassified(txn, MerchantNormalizer.UNKNOWN_MERCHANT, fallbackCategoryId)
-            tvMerchant.text = if (unknown) MerchantNormalizer.UNKNOWN_MERCHANT else txn.merchant
-            tvMerchant.setTextColor(
-                root.context.getColor(if (unknown) R.color.warn else R.color.text_primary)
-            )
+            // 大字主标题是分类名（0.2.14）；未识别的醒目提醒下沉到标签行
+            tvCategory.text = txn.categoryName
 
             val selected = selectedId == txn.id
 
@@ -153,12 +155,20 @@ class TransactionAdapter(
                 txn.sourceId == SOURCE_ALIPAY -> root.context.getString(R.string.source_alipay)
                 else -> root.context.getString(R.string.source_other)
             }
-            tvMeta.text = buildString {
-                append(timeFormat.format(Date(txn.occurredAt)))
-                append(" · ").append(txn.categoryName)
-                if (sourceLabel.isNotEmpty()) append(" · ").append(sourceLabel)
-                if (unknown) append(" · ").append(root.context.getString(R.string.meta_fix_hint))
-            }
+            // 标签行（0.2.14 起）：时间 · 商户名 · 来源 · 待修正。
+            // 分段构建 + 对警示段单独上色，是为了让「未识别商户 · 待修正」
+            // 在大字换成分类名之后依然醒目——顺序与上色规则由 buildRowMeta
+            // 的单测锁死，这里只负责渲染。
+            tvMeta.text = renderMeta(
+                buildRowMeta(
+                    time = timeFormat.format(Date(txn.occurredAt)),
+                    merchant = txn.merchant,
+                    sourceLabel = sourceLabel,
+                    unknown = unknown,
+                    unknownMerchant = MerchantNormalizer.UNKNOWN_MERCHANT,
+                    fixHint = root.context.getString(R.string.meta_fix_hint)
+                )
+            )
 
             val expense = txn.direction == Direction.EXPENSE
             tvAmount.text = (if (expense) "-" else "+") + "¥" + money(txn.amount)
@@ -168,6 +178,25 @@ class TransactionAdapter(
 
             root.setOnClickListener { onRowClick(txn) }
             root.setOnLongClickListener { onLongPress(txn); true }
+        }
+
+        /** 把分段拼成一行标签文本，警示段染橙色；分隔符不参与染色 */
+        private fun renderMeta(segs: List<RowMetaSeg>): SpannableStringBuilder {
+            val ssb = SpannableStringBuilder()
+            val warnColor = ContextCompat.getColor(binding.root.context, R.color.warn)
+            segs.forEachIndexed { index, seg ->
+                if (index > 0) ssb.append(META_SEP)
+                val start = ssb.length
+                ssb.append(seg.text)
+                if (seg.warn) {
+                    ssb.setSpan(
+                        ForegroundColorSpan(warnColor),
+                        start, ssb.length,
+                        Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
+                    )
+                }
+            }
+            return ssb
         }
     }
 
@@ -206,4 +235,39 @@ class TransactionAdapter(
         private const val SOURCE_WECHAT = "wechat"
         private const val SOURCE_ALIPAY = "alipay"
     }
+}
+
+/** 标签行各段之间的分隔符；不作为任何一段的内容，染色时不会被波及 */
+private const val META_SEP = " · "
+
+/** 流水行标签行的一段文本；[warn] = true 时以警示色（橙）渲染 */
+data class RowMetaSeg(val text: String, val warn: Boolean = false)
+
+/**
+ * 标签行分段（0.2.14）：**时间 · 商户名 · 来源 · 待修正**。
+ *
+ * 大字主标题改成分类名后，商户名下沉到这一行。刻意写成纯函数（不碰 Context /
+ * 资源 / Spannable），让顺序、空段省略、未识别上色规则能被单测直接锁定。
+ *
+ * 商户名缺失分两种情况，表现不同：
+ *  - [unknown]（无商户名 **且** 分类还是兜底「其他」，即完全没识别）：
+ *    商户段显示「未识别商户」并染橙，行尾再补一条橙色「待修正」；
+ *  - 非 unknown 但商户名为空（典型：通知无商户名，用户已手动选了分类）：
+ *    商户段仍以「未识别商户」占位，但**不染橙、不加待修正**——
+ *    用户已经处理过这条，不该再报红催办。
+ *
+ * @param sourceLabel 来源文案；手动记录由行内「手动」小标签承担，这里传空串省略
+ */
+fun buildRowMeta(
+    time: String,
+    merchant: String,
+    sourceLabel: String,
+    unknown: Boolean,
+    unknownMerchant: String,
+    fixHint: String
+): List<RowMetaSeg> = buildList {
+    add(RowMetaSeg(time))
+    add(RowMetaSeg(merchant.ifBlank { unknownMerchant }, warn = unknown))
+    if (sourceLabel.isNotEmpty()) add(RowMetaSeg(sourceLabel))
+    if (unknown) add(RowMetaSeg(fixHint, warn = true))
 }
