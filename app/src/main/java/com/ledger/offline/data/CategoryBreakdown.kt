@@ -38,7 +38,15 @@ object CategoryBreakdown {
         val unclassified: Boolean,
         val colorHex: String,
         /** 占支出总额的比例；总额为 0 时统一为 0.0，避免出现 NaN */
-        val ratio: Double
+        val ratio: Double,
+        /**
+         * 这一片里的每一笔支出（按时间倒序）。点占比条展开明细用。
+         *
+         * 必须在这里就分好组、与金额**同一遍循环**累加：单独再扫一遍列表
+         * 按 categoryId 重组，「未分类 vs 其他」（同一个 id 靠商户名区分）和
+         * 「二级折叠」的口径都得重写一遍，迟早和条形图对不上。
+         */
+        val txns: List<Transaction> = emptyList()
     )
 
     data class Result(
@@ -75,6 +83,9 @@ object CategoryBreakdown {
         var fallbackUnknownCount = 0
         val sums = HashMap<String, Double>()
         val counts = HashMap<String, Int>()
+        val txnsById = HashMap<String, MutableList<Transaction>>()
+        val fallbackUnknownTxns = ArrayList<Transaction>()
+        val fallbackKnownTxns = ArrayList<Transaction>()
 
         for (t in expense) {
             // 二级折叠到一级后再分组；fallback 判定也用折叠后的 id——
@@ -86,14 +97,17 @@ object CategoryBreakdown {
                 if (FlowList.isUnclassified(t, unknownMerchant, fallback.id)) {
                     fallbackUnknown += t.amount
                     fallbackUnknownCount++
+                    fallbackUnknownTxns += t
                 } else {
                     fallbackKnown += t.amount
                     fallbackKnownCount++
+                    fallbackKnownTxns += t
                 }
                 continue
             }
             sums[cid] = (sums[cid] ?: 0.0) + t.amount
             counts[cid] = (counts[cid] ?: 0) + 1
+            txnsById.getOrPut(cid) { ArrayList() }.add(t)
         }
 
         fun ratio(v: Double) = if (total <= 0.0) 0.0 else v / total
@@ -108,7 +122,8 @@ object CategoryBreakdown {
                 count = counts[id] ?: 0,
                 unclassified = false,
                 colorHex = rule.color.ifBlank { fallback.color },
-                ratio = ratio(amount)
+                ratio = ratio(amount),
+                txns = (txnsById[id] ?: emptyList()).sortedByDescending { it.occurredAt }
             )
         }
         if (fallbackUnknown > 0.0) {
@@ -119,7 +134,8 @@ object CategoryBreakdown {
                 count = fallbackUnknownCount,
                 unclassified = true,
                 colorHex = UNCLASSIFIED_COLOR,
-                ratio = ratio(fallbackUnknown)
+                ratio = ratio(fallbackUnknown),
+                txns = fallbackUnknownTxns.sortedByDescending { it.occurredAt }
             )
         }
         if (fallbackKnown > 0.0) {
@@ -130,7 +146,8 @@ object CategoryBreakdown {
                 count = fallbackKnownCount,
                 unclassified = false,
                 colorHex = fallback.color.ifBlank { CategoryRule.DEFAULT_FALLBACK_COLOR },
-                ratio = ratio(fallbackKnown)
+                ratio = ratio(fallbackKnown),
+                txns = fallbackKnownTxns.sortedByDescending { it.occurredAt }
             )
         }
         slices.sortByDescending { it.amount }

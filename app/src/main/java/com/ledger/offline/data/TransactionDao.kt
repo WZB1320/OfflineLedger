@@ -332,7 +332,10 @@ class TransactionDao(private val db: LedgerDb) {
         occurredAt = getLong(6),
         sourceId = getString(7),
         txnNo = getString(8),
-        note = FieldCipher.decrypt(getString(9)),
+        // note 全程不解密：界面上没有任何一处展示它（编辑/记一笔保存时都以
+        // merchant 覆盖重写）。Keystore 解密每次都要跨 binder，一行少这一趟，
+        // 月度刷新就少几百趟——这是列表刷新延迟的大头之一。
+        note = "",
         autoClassified = getInt(10) == 1
     )
 

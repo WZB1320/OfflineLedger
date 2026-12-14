@@ -126,6 +126,10 @@
     <string name="check_fail">超线 ✗</string>
     <string name="check_foot">= 无商户名 + 有商户未命中，同为兜底分类　·　验收线 15%　·　条形按占验收线的比例绘制</string>
 
+    <!-- 任意选月（0.2.13）：点月份标签弹年月选择器 -->
+    <string name="month_pick_title">选择月份</string>
+    <string name="month_pick_ok">确定</string>
+
     <string name="fix_category_title">把这笔归到哪一类？</string>
     <string name="fix_remember">记住并应用</string>
     <string name="fix_once">仅改这一笔</string>

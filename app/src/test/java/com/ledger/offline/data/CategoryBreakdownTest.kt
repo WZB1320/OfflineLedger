@@ -152,4 +152,60 @@ class CategoryBreakdownTest {
         // 不传 rollup 时 food.breakfast 不在 byId 里 —— sum 条目被跳过但不丢总额
         assertEquals(10.0, r.totalExpense, 0.001)
     }
+
+    // ------------------------------------------------------------ 点占比展开明细（0.2.13）
+
+    /**
+     * 占比条展开明细的分组必须与金额**同源**：Slice.txns 里的每一笔加起来
+     * 要等于这片条的 amount，笔数等于 count。分组与累加若分两遍做，
+     * 「点开餐饮看到一笔交通的账」这类错位肉眼极难归因。
+     */
+    @Test
+    fun `每片的明细与金额同源且按时间倒序`() {
+        val early = t(300.0, "transport", "滴滴").copy(occurredAt = 1_000L)
+        val late = t(400.0, "food", "星巴克").copy(occurredAt = 3_000L)
+        val mid = t(300.0, "food", "肯德基").copy(occurredAt = 2_000L)
+        val r = CategoryBreakdown.of(listOf(early, late, mid), listOf(food, transport), fallback, unknown)
+
+        val foodSlice = r.slices.first { it.categoryId == "food" }
+        assertEquals(700.0, foodSlice.amount, 0.001)
+        assertEquals(2, foodSlice.count)
+        // 时间倒序：晚的在前
+        assertEquals(listOf(late, mid), foodSlice.txns)
+        // 明细加总 = 条形金额
+        assertEquals(foodSlice.amount, foodSlice.txns.sumOf { it.amount }, 0.001)
+    }
+
+    /**
+     * 「未分类」与「其他」共享同一个 fallback id，只有商户名能区分。
+     * 展开明细时混在一起 = 用户在「其他」里看到一堆没有商户名的账，口径就乱了。
+     */
+    @Test
+    fun `未分类与其他的明细按商户名拆开`() {
+        val list = listOf(
+            t(206.0, "other", unknown).copy(occurredAt = 2_000L),  // 无商户名 → 未分类
+            t(178.5, "other", "某某店").copy(occurredAt = 1_000L)  // 有商户名 → 其他
+        )
+        val r = CategoryBreakdown.of(list, listOf(food), fallback, unknown)
+
+        val unclassifiedSlice = r.slices.first { it.unclassified }
+        val otherSlice = r.slices.first { it.categoryId == "other" && !it.unclassified }
+        assertEquals(listOf("未识别商户"), unclassifiedSlice.txns.map { it.merchant })
+        assertEquals(listOf("某某店"), otherSlice.txns.map { it.merchant })
+        assertEquals(unclassifiedSlice.amount, unclassifiedSlice.txns.sumOf { it.amount }, 0.001)
+        assertEquals(otherSlice.amount, otherSlice.txns.sumOf { it.amount }, 0.001)
+    }
+
+    /** 收入不进任何一片的明细：占比只统计支出 */
+    @Test
+    fun `收入不进明细`() {
+        val list = listOf(
+            t(700.0, "food", "星巴克"),
+            Transaction(amount = 12000.0, direction = Direction.INCOME, merchant = "公司", categoryId = "food")
+        )
+        val r = CategoryBreakdown.of(list, listOf(food), fallback, unknown)
+        val foodSlice = r.slices.first { it.categoryId == "food" }
+        assertEquals(1, foodSlice.txns.size)
+        assertEquals("星巴克", foodSlice.txns.single().merchant)
+    }
 }

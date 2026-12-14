@@ -42,6 +42,15 @@ object MonthWindow {
      */
     fun offsetOf(now: Long, target: Long): Int = monthIndex(target) - monthIndex(now)
 
+    /**
+     * 任意选月的偏移：目标年月相对 [now] 所在月的月数差（0 = 当月，-1 = 上月）。
+     *
+     * @param month1Based 1~12。月份选择弹窗给出的是「年 + 月」，比 offsetOf 的
+     *        时间戳入参更贴合控件；同一套 monthIndex 算法，跨年不会算错。
+     */
+    fun offsetOfYearMonth(now: Long, year: Int, month1Based: Int): Int =
+        (year * 12 + (month1Based - 1)) - monthIndex(now)
+
     private fun monthIndex(millis: Long): Int {
         val cal = Calendar.getInstance(Locale.CHINA).apply { timeInMillis = millis }
         return cal.get(Calendar.YEAR) * 12 + cal.get(Calendar.MONTH)

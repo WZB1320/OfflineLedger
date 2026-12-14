@@ -42,6 +42,17 @@
             android:layout_marginStart="5dp"
             android:textColor="@color/text_secondary"
             android:textSize="11sp" />
+
+        <!-- 展开明细的箭头：没有明细的分类保持 INVISIBLE，不占位也不装可点 -->
+        <TextView
+            android:id="@+id/tvChevron"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="4dp"
+            android:text="▾"
+            android:textColor="@color/text_secondary"
+            android:textSize="10sp"
+            android:visibility="invisible" />
     </LinearLayout>
 
     <!--

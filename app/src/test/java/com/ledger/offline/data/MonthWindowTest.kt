@@ -106,4 +106,32 @@ class MonthWindowTest {
         // 2026-09-21 是周一
         assertEquals("9月21日 周一", MonthWindow.dayLabel(now))
     }
+
+    // ------------------------------------------------------------ 任意选月（0.2.13）
+
+    /**
+     * 月份选择弹窗给的是「年 + 月」，不是时间戳。offsetOfYearMonth 必须与
+     * offsetOf 同口径：跨年不窜位、1 月与 12 月相接处不差一。
+     */
+    @Test
+    fun `任意选月的偏移与翻月按钮同口径`() {
+        // 当前月 = 2026年9月
+        assertEquals(0, MonthWindow.offsetOfYearMonth(now, 2026, 9))
+        assertEquals(-1, MonthWindow.offsetOfYearMonth(now, 2026, 8))
+        assertEquals(-24, MonthWindow.offsetOfYearMonth(now, 2024, 9))
+    }
+
+    @Test
+    fun `跨年选月不算错`() {
+        assertEquals(-9, MonthWindow.offsetOfYearMonth(now, 2025, 12))
+        assertEquals(-8, MonthWindow.offsetOfYearMonth(now, 2026, 1))
+    }
+
+    /** 未来月份的偏移为正：界面层负责拦（与翻月按钮同一约定） */
+    @Test
+    fun `未来月份返回正偏移`() {
+        assertEquals(1, MonthWindow.offsetOfYearMonth(now, 2026, 10))
+        // 9月 → 明年1月：10、11、12、1，差 4 个月
+        assertEquals(4, MonthWindow.offsetOfYearMonth(now, 2027, 1))
+    }
 }

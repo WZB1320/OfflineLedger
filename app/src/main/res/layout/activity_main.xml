@@ -174,7 +174,9 @@
                     android:layout_width="0dp"
                     android:layout_height="wrap_content"
                     android:layout_weight="1"
+                    android:background="?android:attr/selectableItemBackground"
                     android:gravity="center"
+                    android:paddingVertical="6dp"
                     android:textColor="@color/text_primary"
                     android:textSize="13sp"
                     android:textStyle="bold" />
@@ -791,7 +793,9 @@
                     android:layout_width="0dp"
                     android:layout_height="wrap_content"
                     android:layout_weight="1"
+                    android:background="?android:attr/selectableItemBackground"
                     android:gravity="center"
+                    android:paddingVertical="6dp"
                     android:textColor="@color/text_primary"
                     android:textSize="13sp"
                     android:textStyle="bold" />
@@ -805,6 +809,15 @@
                     android:textColor="@color/brand"
                     android:textSize="18sp" />
             </LinearLayout>
+
+            <!-- 后台解密时的可见反馈：换月是异步的，没这个就是「点了没反应」 -->
+            <ProgressBar
+                android:id="@+id/statProgress"
+                android:layout_width="22dp"
+                android:layout_height="22dp"
+                android:layout_gravity="center_horizontal"
+                android:layout_marginTop="2dp"
+                android:visibility="gone" />
 
             <LinearLayout
                 android:layout_width="match_parent"

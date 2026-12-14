@@ -84,6 +84,23 @@ class MainActivity : AppCompatActivity() {
      */
     private var refreshGen = 0
 
+    /**
+     * 月度载荷缓存（0.2.13 卡顿修复的主手段）。key = "偏移|筛选"。
+     *
+     * 换月慢的根源是每行三个密文字段的 Keystore 解密（跨 binder，毫秒级/次），
+     * 一个月几百行叠起来就是秒级。缓存 + 相邻月预取（[prefetchNeighbors]）之后，
+     * 翻月要么命中缓存立即渲染，要么预取早就把下个月算好了——
+     * 只有冷启动后的第一个月还需要等一次后台解密。
+     *
+     * 只在主线程读写（后台查询的结果回到 UI 线程才入缓存），无需加锁。
+     * 数据有任何变动（记/改/删/导入/分类调整）都必须 [invalidatePayloadCache]，
+     * 否则翻回旧月份会看到改前的账。
+     */
+    private val payloadCache = object : LinkedHashMap<String, MonthPayload>(8, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, MonthPayload>) =
+            size > PAYLOAD_CACHE_MAX
+    }
+
     private var page = Page.FLOW
     /** 0 = 当前月，-1 = 上一个月。正数指向未来，没有账可看，所以只允许 ≤ 0 */
     private var monthOffset = 0
@@ -113,6 +130,7 @@ class MainActivity : AppCompatActivity() {
             // 导完还停在当前月，用户会看到「只进来几条」——数据其实全在库里，
             // 只是窗口没对上（2026-09-21 报的「只导入 5 条」就是这个观感）。
             monthOffset = newestMonthOffset()
+            invalidatePayloadCache()
             refresh()
         }
     }
@@ -187,6 +205,9 @@ class MainActivity : AppCompatActivity() {
         binding.tvMonthNext.setOnClickListener { shiftMonth(1) }
         binding.tvMonthPrev2.setOnClickListener { shiftMonth(-1) }
         binding.tvMonthNext2.setOnClickListener { shiftMonth(1) }
+        // 点月份标签 = 任意选月：两处标签是同一个状态的两个视图，行为必须一致
+        binding.tvMonth.setOnClickListener { showMonthPicker() }
+        binding.tvMonth2.setOnClickListener { showMonthPicker() }
 
         binding.chipAll.setOnClickListener { setFilter(FlowList.Filter.ALL) }
         binding.chipExpense.setOnClickListener { setFilter(FlowList.Filter.EXPENSE) }
@@ -225,6 +246,76 @@ class MainActivity : AppCompatActivity() {
         if (next > 0 || next < MIN_MONTH_OFFSET) return
         monthOffset = next
         refresh()
+    }
+
+    /**
+     * 任意选月（0.2.13）：点月份标签弹「年 + 月」选择器，不再只能一格一格翻。
+     *
+     * 可选范围与翻月按钮一致：最早 [MIN_MONTH_OFFSET] 个月前，最晚当前月——
+     * 未来没有账，超界直接拦。year/month 边界月份在选择器内即时收窄，
+     * 用户选不出会越界的组合，确定时就不用再弹错误提示。
+     */
+    private fun showMonthPicker() {
+        val now = System.currentTimeMillis()
+        val cur = Calendar.getInstance().apply { timeInMillis = now }
+        val earliest = Calendar.getInstance().apply {
+            timeInMillis = now
+            add(Calendar.MONTH, MIN_MONTH_OFFSET)
+        }
+
+        val yearPicker = android.widget.NumberPicker(this).apply {
+            minValue = earliest.get(Calendar.YEAR)
+            maxValue = cur.get(Calendar.YEAR)
+            wrapSelectorWheel = false
+        }
+        val monthPicker = android.widget.NumberPicker(this).apply {
+            // 先定范围再设显示值：NumberPicker 对两者顺序有约束，反了会抛断言
+            minValue = 1
+            maxValue = 12
+            displayedValues = (1..12).map { "${it}月" }.toTypedArray()
+            wrapSelectorWheel = false
+        }
+
+        fun clampMonths() {
+            monthPicker.minValue =
+                if (yearPicker.value == earliest.get(Calendar.YEAR)) earliest.get(Calendar.MONTH) + 1 else 1
+            monthPicker.maxValue =
+                if (yearPicker.value == cur.get(Calendar.YEAR)) cur.get(Calendar.MONTH) + 1 else 12
+            monthPicker.value = monthPicker.value.coerceIn(monthPicker.minValue, monthPicker.maxValue)
+        }
+        yearPicker.setOnValueChangedListener { _, _, _ -> clampMonths() }
+
+        // 初始停在当前正在看的那个月
+        val viewing = Calendar.getInstance().apply {
+            timeInMillis = now
+            add(Calendar.MONTH, monthOffset)
+        }
+        yearPicker.value = viewing.get(Calendar.YEAR)
+        monthPicker.value = viewing.get(Calendar.MONTH) + 1
+        clampMonths()
+
+        val row = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+            setPadding(dp(16), dp(12), dp(16), 0)
+            addView(yearPicker, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+            addView(monthPicker, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+        }
+
+        AlertDialog.Builder(this)
+            .setTitle(R.string.month_pick_title)
+            .setView(row)
+            .setNegativeButton(android.R.string.cancel, null)
+            .setPositiveButton(R.string.month_pick_ok) { _, _ ->
+                val offset = MonthWindow
+                    .offsetOfYearMonth(now, yearPicker.value, monthPicker.value)
+                    .coerceIn(MIN_MONTH_OFFSET, 0)
+                if (offset != monthOffset) {
+                    monthOffset = offset
+                    refresh()
+                }
+            }
+            .show()
     }
 
     private fun setFilter(f: FlowList.Filter) {
@@ -358,6 +449,18 @@ class MainActivity : AppCompatActivity() {
         // 状态快照必须在主线程取：进后台后用户可能已经翻了月份
         val offset = monthOffset
         val currentFilter = filter
+        val key = payloadKey(offset, currentFilter)
+
+        // 缓存命中：这一个月的解密早就做过了，立即渲染，不让用户等第二遍
+        payloadCache[key]?.let {
+            binding.statProgress.visibility = View.GONE
+            applyMonthPayload(it)
+            prefetchNeighbors(offset, currentFilter)
+            return
+        }
+
+        // 加载中给个可见反馈：延迟是解密耗时，主线程没卡，但不说明就是「点了没反应」
+        binding.statProgress.visibility = View.VISIBLE
         try {
             ioExecutor.execute {
                 val result = runCatching { loadMonthPayload(offset, currentFilter) }
@@ -365,8 +468,14 @@ class MainActivity : AppCompatActivity() {
                     // Activity 可能在后台查询期间被系统回收：销毁后操作 view
                     // 无意义，isFinishing/isDestroyed 拦掉避免触发表项错乱
                     if (isFinishing || isDestroyed) return@runOnUiThread
+                    if (gen != refreshGen) return@runOnUiThread
                     result.fold(
-                        onSuccess = { if (gen == refreshGen) applyMonthPayload(it) },
+                        onSuccess = {
+                            payloadCache[key] = it
+                            binding.statProgress.visibility = View.GONE
+                            applyMonthPayload(it)
+                            prefetchNeighbors(offset, currentFilter)
+                        },
                         onFailure = { showStartupFailure("refresh(后台)", it) }
                     )
                 }
@@ -375,6 +484,36 @@ class MainActivity : AppCompatActivity() {
             // onDestroy 后 ioExecutor 已 shutdown，排队中的 refresh 会被拒——
             // Activity 都没了，丢弃即可
         }
+    }
+
+    private fun payloadKey(offset: Int, f: FlowList.Filter) = "$offset|$f"
+
+    /**
+     * 把左右相邻两个月提前算好放进缓存：用户翻月是连续动作，
+     * 等他点下个月时解密多半已经完成——翻页观感就是即时的。
+     * 只写缓存不渲染；IO 线程忙时它与用户主动刷新串行排队，天然不抢跑。
+     */
+    private fun prefetchNeighbors(offset: Int, f: FlowList.Filter) {
+        for (n in intArrayOf(offset - 1, offset + 1)) {
+            if (n < MIN_MONTH_OFFSET || n > 0) continue
+            val key = payloadKey(n, f)
+            if (payloadCache.containsKey(key)) continue
+            try {
+                ioExecutor.execute {
+                    val p = runCatching { loadMonthPayload(n, f) }.getOrNull() ?: return@execute
+                    runOnUiThread {
+                        if (!isFinishing && !isDestroyed) payloadCache[key] = p
+                    }
+                }
+            } catch (e: java.util.concurrent.RejectedExecutionException) {
+                return
+            }
+        }
+    }
+
+    /** 任何写库动作之后都必须调用，否则翻回旧月看到的是改前的账 */
+    private fun invalidatePayloadCache() {
+        payloadCache.clear()
     }
 
     /** 一个月窗口的完整数据包：后台线程装配、主线程渲染，两边只传这一份 */
@@ -683,6 +822,7 @@ class MainActivity : AppCompatActivity() {
                     .offsetOf(System.currentTimeMillis(), addOccurredAt)
                     .coerceIn(MIN_MONTH_OFFSET, 0)
                 filter = FlowList.Filter.ALL
+                invalidatePayloadCache()
 
                 // 保存反馈只要一句「保存成功」（0.2.10 按用户要求）：
                 // 新增与并进既有是两种结局，但用户此刻关心的都只是「存上了没有」，
@@ -840,6 +980,7 @@ class MainActivity : AppCompatActivity() {
                         autoClassified = false
                     )
                 )
+                invalidatePayloadCache()
                 if (cbRemember.isChecked && merchant != MerchantNormalizer.UNKNOWN_MERCHANT) {
                     ServiceLocator.dao.rememberMerchant(merchant, picked.id, picked.name)
                 }
@@ -864,6 +1005,7 @@ class MainActivity : AppCompatActivity() {
             .setMessage(R.string.delete_body)
             .setPositiveButton(R.string.row_delete) { _, _ ->
                 ServiceLocator.dao.deleteById(txn.id)
+                invalidatePayloadCache()
                 flowAdapter.setSelected(null)
                 toast(getString(R.string.delete_done))
                 refresh()
@@ -911,6 +1053,7 @@ class MainActivity : AppCompatActivity() {
         ServiceLocator.correctCategory(
             txn.id, txn.merchant, cat.id, cat.name, remember = remember
         )
+        invalidatePayloadCache()
         if (remember && txn.merchant != MerchantNormalizer.UNKNOWN_MERCHANT) {
             toast(getString(R.string.fixed_toast, txn.merchant, cat.name))
         } else {
@@ -1026,6 +1169,8 @@ class MainActivity : AppCompatActivity() {
         val container = verticalContainer()
 
         fun rebuild() {
+            // 分类列表变了（增删/排序）：rollup 与颜色都会变，旧载荷全部作废
+            invalidatePayloadCache()
             container.removeAllViews()
             val all = ServiceLocator.categoryDao.all()
             val rollup = CategoryDao.rollup(all)
@@ -1618,6 +1763,9 @@ class MainActivity : AppCompatActivity() {
     private enum class Page { FLOW, ADD, STATS }
 
     companion object {
+        /** 月度载荷缓存的月数上限（LRU）：25 个月的明细行全留内存没必要 */
+        private const val PAYLOAD_CACHE_MAX = 8
+
         /** 单月上限。账单一个月几百笔，500 足够；再多就该翻月而不是一屏拉到底 */
         private const val MONTH_ROW_LIMIT = 500
 
