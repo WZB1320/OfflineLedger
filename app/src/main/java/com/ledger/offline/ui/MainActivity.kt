@@ -573,6 +573,12 @@ class MainActivity : AppCompatActivity() {
         binding.chipUncat.text = getString(R.string.filter_uncat, payload.uncatCount)
         renderChips()
 
+        // 待补商户的引导：「未识别商户」不是终态，得告诉用户怎么补——
+        // 点开支付详情自动读取，或长按手动归类。只有真有待补记录时才占位。
+        binding.tvPendingHint.visibility =
+            if (filter == FlowList.Filter.UNCLASSIFIED && payload.uncatCount > 0) View.VISIBLE
+            else View.GONE
+
         // —— 流水列表 ——
         flowAdapter.submit(payload.groups, payload.colorHex, payload.fallbackId)
 
@@ -1604,10 +1610,16 @@ class MainActivity : AppCompatActivity() {
                     setPadding(0, dp(4), 0, 0)
                 })
                 card.addView(TextView(this).apply {
-                    text = e.outcome?.let { getString(R.string.probe_accepted, it) }
-                        ?: getString(R.string.probe_dropped, e.drop?.label.orEmpty())
-                    // 已入账用主色，被丢弃用告警色——一眼扫得出哪条没进去
-                    setTextColor(getColor(if (e.accepted) R.color.brand else R.color.warn))
+                    if (ProbeLog.isSample(e)) {
+                        // 页面采样：只为适配支付成功页收集证据，不入账，别让人误读成「已记账」
+                        text = getString(R.string.probe_sample)
+                        setTextColor(getColor(R.color.text_secondary))
+                    } else {
+                        text = e.outcome?.let { getString(R.string.probe_accepted, it) }
+                            ?: getString(R.string.probe_dropped, e.drop?.label.orEmpty())
+                        // 已入账用主色，被丢弃用告警色——一眼扫得出哪条没进去
+                        setTextColor(getColor(if (e.accepted) R.color.brand else R.color.warn))
+                    }
                     textSize = 12f
                     setPadding(0, dp(4), 0, 0)
                 })

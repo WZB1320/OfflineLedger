@@ -4,6 +4,7 @@ import android.accessibilityservice.AccessibilityService
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
 import com.ledger.offline.core.ServiceLocator
+import com.ledger.offline.parse.ProbeLog
 import com.ledger.offline.parse.RuleStore
 import com.ledger.offline.parse.TransactionParser
 
@@ -21,6 +22,12 @@ import com.ledger.offline.parse.TransactionParser
  *   1. 只在 微信 / 支付宝 前台时工作
  *   2. 只有页面出现明确的「支付成功 / 账单详情」类字样才尝试解析
  *   3. 同包名 1.5 秒内只处理一次
+ *
+ * ## 页面采样（0.2.16 新增）
+ * 支付宝扫码 / 碰一碰通常不发系统通知，成功页的真实节点文本长什么样，
+ * 没见过样本就只能盲写规则。诊断开关开着时，凡命中「支付语境」宽标记
+ * （见 [PageSampleGate]）的页面文本会被留进诊断黑匣子——用户正常付几笔，
+ * 样本即够，据此再写 / 修解析规则。采样只入诊断，不触发落库。
  */
 class ScreenReadService : AccessibilityService() {
 
@@ -41,6 +48,29 @@ class ScreenReadService : AccessibilityService() {
 
         val root = rootInActiveWindow ?: return
         val page = collectText(root).joinToString(" ")
+
+        // —— 页面采样：只喂诊断黑匣子，不走落库。同样吃 1.5 秒节流，
+        //    否则成功页的连续 CONTENT_CHANGED 事件会把 20 格缓冲刷满。
+        val sampling = PageSampleGate.isSampleWorthy(page)
+        if (sampling) {
+            lastPackage = pkg
+            lastHandledAt = now
+            runCatching {
+                CaptureProbe.record(
+                    this,
+                    ProbeLog.ProbeEntry(
+                        at = now,
+                        pkg = pkg,
+                        sourceId = rule.id,
+                        title = e.className?.toString().orEmpty(),
+                        text = PageSampleGate.capped(page),
+                        outcome = ProbeLog.SAMPLE_OUTCOME,
+                        drop = null
+                    )
+                )
+            }
+        }
+
         if (page.isBlank()) return
 
         // 闸门 2：页面必须自证「这是一张支付结果 / 账单详情页」

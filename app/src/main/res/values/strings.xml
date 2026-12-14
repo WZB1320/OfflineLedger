@@ -40,7 +40,11 @@
 
     <!-- 通知诊断：排查「有通知却没记账」的唯一手段 -->
     <string name="probe_toggle">记录通知诊断（明文，仅存本机）</string>
-    <string name="probe_toggle_note">开启后，最近 %1$d 条微信 / 支付宝通知的原文会明文存在本机，用于排查「有通知却没记账」。排查完请关掉，关掉即清空。</string>
+    <string name="probe_toggle_note">开启后，最近 %1$d 条微信 / 支付宝通知原文与支付相关页面的读屏文本会明文存在本机，用于排查「有通知却没记账」以及适配支付成功页（页面采样只留证据，不自动入账）。排查完请关掉，关掉即清空。</string>
+    <string name="probe_sample">页面采样（只留证据，不自动入账）</string>
+
+    <!-- 待补商户清单的引导（点「未分类」筛选后显示） -->
+    <string name="pending_merchant_hint">这些账缺商户名，暂未自动归类。两条补全路径：① 在支付宝 / 微信里点开这笔的「账单详情」，本应用会自动读取商户并归类；② 长按下面的流水手动归类。月底导入账单也会自动补全。</string>
     <string name="probe_view">查看最近通知（%1$d）</string>
     <string name="probe_view_off">查看最近通知（未开启）</string>
     <string name="probe_title">最近通知</string>

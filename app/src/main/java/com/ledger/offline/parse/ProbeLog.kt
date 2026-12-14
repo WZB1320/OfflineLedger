@@ -46,6 +46,18 @@ object ProbeLog {
     private const val SEP = '\u0001'
     private const val NULL = ""
 
+    /**
+     * 页面采样的 outcome 标记：来自无障碍「页面采样」，只留证据、不入账。
+     *
+     * 借用 outcome 字段携带（值为 null 会渲染成「被丢弃」，语义不对）；
+     * 编解码只是字符串往返，无需特判。诊断列表渲染时按这个标记走独立的
+     * 「采样」样式，不与真实入账结果混排。
+     */
+    const val SAMPLE_OUTCOME = "SAMPLE"
+
+    /** 该条是否是页面采样（见 [SAMPLE_OUTCOME]） */
+    fun isSample(e: ProbeEntry): Boolean = e.outcome == SAMPLE_OUTCOME
+
     data class ProbeEntry(
         val at: Long,
         val pkg: String,

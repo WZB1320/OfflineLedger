@@ -391,6 +391,21 @@
                 </LinearLayout>
             </HorizontalScrollView>
 
+            <!-- 待补商户的引导：告诉用户两条补全路径，而不是让「未识别」提示悬着 -->
+            <TextView
+                android:id="@+id/tvPendingHint"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:background="@color/surface"
+                android:paddingStart="16dp"
+                android:paddingEnd="16dp"
+                android:paddingTop="2dp"
+                android:paddingBottom="8dp"
+                android:text="@string/pending_merchant_hint"
+                android:textColor="@color/text_secondary"
+                android:textSize="11sp"
+                android:visibility="gone" />
+
             <FrameLayout
                 android:layout_width="match_parent"
                 android:layout_height="0dp"
