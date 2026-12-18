@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+<meta charset="UTF-8">
+<style>
+  * { margin:0; padding:0; box-sizing:border-box; font-family:"Microsoft YaHei","PingFang SC",sans-serif; }
+  body { width:390px; height:844px; background:#FFFFFF; overflow:hidden; }
+  .sysbar { height:24px; background:#FFFFFF; display:flex; align-items:center; justify-content:space-between; padding:0 16px; font-size:11px; color:#1A1A18; }
+  .sysbar .icons { letter-spacing:2px; font-size:10px; }
+  .hd { position:relative; padding:8px 16px 6px; height:34px; }
+  .hd .title { position:absolute; left:0; right:0; text-align:center; font-size:16px; font-weight:bold; color:#1A1A18; }
+  .hd .cancel { position:absolute; left:16px; top:12px; font-size:13px; color:#6B6B66; padding:4px 6px; }
+  .hd .save { position:absolute; right:16px; top:11px; font-size:14px; font-weight:bold; color:#185FA5; padding:4px 8px; }
+  .seg { display:flex; margin:2px 16px 11px; border:1px solid #E4E2DC; border-radius:8px; overflow:hidden; }
+  .seg div { flex:1; text-align:center; padding:8px; font-size:13px; color:#6B6B66; }
+  .seg .on-exp { background:#C0392B; color:#FFFFFF; font-weight:bold; }
+  .usage { display:flex; align-items:center; padding:0 16px 7px; }
+  .usage .lab { font-size:12px; color:#6B6B66; padding-right:8px; flex:none; }
+  .usage .chips { display:flex; overflow:hidden; }
+  .uchip { flex:none; font-size:11px; color:#185FA5; background:#E8F0F8; border:1px solid #185FA5; border-radius:999px; padding:3px 9px; margin-right:6px; }
+  .uchip.plain { color:#6B6B66; background:#FFFFFF; border-color:#E4E2DC; }
+  .grid { display:grid; grid-template-columns:repeat(6,1fr); padding:0 16px; }
+  .cat { text-align:center; padding:8px 2px; border-radius:8px; border:1px solid transparent; }
+  .cat .cdot { width:9px; height:9px; border-radius:50%; margin:0 auto 5px; }
+  .cat .nm { font-size:11px; color:#1A1A18; }
+  .cat.sel { background:#E8F0F8; border-color:#185FA5; }
+  .cat.sel .nm { color:#185FA5; font-weight:bold; }
+  .sub { margin-top:2px; }
+  .manage { font-size:12px; color:#185FA5; padding:4px 16px 4px; }
+  .amtblock { padding:9px 16px 12px; }
+  .amtblock .lab { font-size:11px; color:#6B6B66; }
+  .amtline { display:flex; align-items:flex-end; margin-top:1px; }
+  .amtline .yen { font-size:24px; color:#6B6B66; margin-right:4px; line-height:1.2; }
+  .amtline .num { font-size:33px; font-weight:bold; color:#1A1A18; line-height:1.1; }
+  .field { padding:10px 16px; border-top:1px solid #F0EEE8; display:flex; align-items:center; }
+  .field .v { flex:1; font-size:14px; color:#1A1A18; }
+  .field .v.dim { color:#6B6B66; }
+  .field .time { font-size:13px; color:#1A1A18; flex:1; }
+  .field .mod { font-size:11px; color:#185FA5; }
+  .navbar { position:absolute; bottom:0; left:0; right:0; background:#FFFFFF; display:flex; padding:3px 0 7px; border-top:1px solid #F0EEE8; }
+  .nav { flex:1; text-align:center; }
+  .nav .ind { width:16px; height:3px; border-radius:2px; background:transparent; margin:5px auto 0; }
+  .nav .lbl { font-size:11px; color:#6B6B66; margin-top:3px; }
+  .nav .pill { display:inline-block; background:#185FA5; color:#FFFFFF; font-size:12px; font-weight:bold; padding:8px 15px; border-radius:999px; margin-top:2px; box-shadow:0 0 0 2px rgba(24,95,165,.25); }
+</style>
+</head>
+<body>
+  <div class="sysbar"><span>18:42</span><span class="icons">▲ ▲ ▮ 87</span></div>
+  <div class="hd"><div class="title">记一笔</div><div class="cancel">取消</div><div class="save">保存</div></div>
+  <div class="seg"><div class="on-exp">支出</div><div>收入</div></div>
+
+  <div class="usage"><div class="lab">常用</div><div class="chips">
+    <div class="uchip">买菜</div><div class="uchip plain">外卖</div><div class="uchip plain">打车</div><div class="uchip plain">日用百货</div><div class="uchip plain">早餐</div>
+  </div></div>
+
+  <div class="grid">
+    <div class="cat sel"><div class="cdot" style="background:#D9730D"></div><div class="nm">餐饮</div></div>
+    <div class="cat"><div class="cdot" style="background:#3A7CA5"></div><div class="nm">交通</div></div>
+    <div class="cat"><div class="cdot" style="background:#B4488A"></div><div class="nm">购物</div></div>
+    <div class="cat"><div class="cdot" style="background:#0E8A7E"></div><div class="nm">生活缴费</div></div>
+    <div class="cat"><div class="cdot" style="background:#C75B6A"></div><div class="nm">医疗</div></div>
+    <div class="cat"><div class="cdot" style="background:#8E44AD"></div><div class="nm">娱乐</div></div>
+    <div class="cat"><div class="cdot" style="background:#4E9A51"></div><div class="nm">教育</div></div>
+    <div class="cat"><div class="cdot" style="background:#6B5B95"></div><div class="nm">住房</div></div>
+    <div class="cat"><div class="cdot" style="background:#29A3C7"></div><div class="nm">旅行</div></div>
+    <div class="cat"><div class="cdot" style="background:#C9A227"></div><div class="nm">社交</div></div>
+    <div class="cat"><div class="cdot" style="background:#A0522D"></div><div class="nm">投资理财</div></div>
+    <div class="cat"><div class="cdot" style="background:#5B7C99"></div><div class="nm">转账</div></div>
+    <div class="cat"><div class="cdot" style="background:#9A968C"></div><div class="nm">其他</div></div>
+  </div>
+
+  <div class="grid sub">
+    <div class="cat"><div class="cdot" style="background:#D9730D"></div><div class="nm">早餐</div></div>
+    <div class="cat"><div class="cdot" style="background:#D9730D"></div><div class="nm">午餐</div></div>
+    <div class="cat"><div class="cdot" style="background:#D9730D"></div><div class="nm">晚餐</div></div>
+    <div class="cat"><div class="cdot" style="background:#D9730D"></div><div class="nm">外卖</div></div>
+    <div class="cat"><div class="cdot" style="background:#D9730D"></div><div class="nm">零食饮料</div></div>
+    <div class="cat"><div class="cdot" style="background:#D9730D"></div><div class="nm">水果</div></div>
+    <div class="cat sel"><div class="cdot" style="background:#D9730D"></div><div class="nm">买菜</div></div>
+    <div class="cat"><div class="cdot" style="background:#D9730D"></div><div class="nm">油盐酱醋</div></div>
+  </div>
+
+  <div class="manage">管理分类</div>
+
+  <div class="amtblock">
+    <div class="lab">金额</div>
+    <div class="amtline"><span class="yen">¥</span><span class="num">28.50</span></div>
+  </div>
+  <div class="field"><div class="v">楼下面馆</div></div>
+  <div class="field"><div class="time">2026-12-18 18:42</div><div class="mod">修改</div></div>
+
+  <div class="navbar">
+    <div class="nav"><div class="ind"></div><div class="lbl">流水</div></div>
+    <div class="nav"><div class="pill">＋ 记一笔</div></div>
+    <div class="nav"><div class="ind"></div><div class="lbl">统计</div></div>
+  </div>
+</body>
+</html>

@@ -1,0 +1,112 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+<meta charset="UTF-8">
+<style>
+  * { margin:0; padding:0; box-sizing:border-box; font-family:"Microsoft YaHei","PingFang SC",sans-serif; }
+  body { width:390px; height:844px; background:#F7F7F5; overflow:hidden; }
+  .sysbar { height:24px; background:#FFFFFF; display:flex; align-items:center; justify-content:space-between; padding:0 16px; font-size:11px; color:#1A1A18; }
+  .sysbar .icons { letter-spacing:2px; font-size:10px; }
+  .hd { display:flex; align-items:center; padding:8px 16px 6px; background:#FFFFFF; }
+  .hd .t { flex:1; font-size:16px; font-weight:bold; color:#1A1A18; }
+  .hd .import { font-size:13px; color:#185FA5; padding:4px 6px; }
+  .month { display:flex; align-items:center; padding:0 16px 10px; background:#FFFFFF; }
+  .month .arr { width:32px; text-align:center; font-size:18px; color:#185FA5; }
+  .month .m { flex:1; text-align:center; font-size:13px; font-weight:bold; color:#1A1A18; padding:6px 0; }
+  .card { background:#FFFFFF; border:1px solid #E4E2DC; border-radius:10px; margin:12px 16px 14px; }
+  .kpi { display:flex; padding:11px 0; margin-top:12px; }
+  .kpi .c { flex:1; text-align:center; }
+  .kpi .lab { font-size:11px; color:#6B6B66; }
+  .kpi .v { font-size:16px; font-weight:bold; margin-top:3px; }
+  .secline { display:flex; align-items:center; padding:13px 13px 0; }
+  .secline .t { flex:1; font-size:13px; font-weight:bold; color:#1A1A18; }
+  .secline .n { font-size:11px; color:#6B6B66; }
+  .bars { padding:9px 13px 13px; }
+  .bar { margin-bottom:9px; }
+  .bar .l1 { display:flex; align-items:center; }
+  .bar .cdot { width:9px; height:9px; border-radius:50%; margin-right:6px; flex:none; }
+  .bar .nm { flex:1; font-size:12px; color:#1A1A18; white-space:nowrap; overflow:hidden; }
+  .bar .amt { font-size:12px; font-weight:bold; color:#1A1A18; }
+  .bar .pct { font-size:11px; color:#6B6B66; margin-left:5px; }
+  .bar .chev { font-size:10px; color:#6B6B66; margin-left:4px; }
+  .track { height:7px; border-radius:4px; background:#EFEDE7; margin-top:4px; overflow:hidden; }
+  .fill { height:100%; border-radius:4px; }
+  .detail { background:#FBFCFD; border-radius:6px; margin-top:6px; padding:6px 10px; }
+  .detail .d { display:flex; font-size:11px; color:#6B6B66; padding:3px 0; }
+  .detail .d .m { flex:1; }
+  .detail .d .a { color:#1A1A18; font-weight:bold; }
+  .check { padding:13px; }
+  .check .hd2 { display:flex; align-items:center; }
+  .check .t { flex:1; font-size:13px; font-weight:bold; color:#1A1A18; }
+  .check .ok { font-size:12px; font-weight:bold; color:#1E8449; }
+  .check .track { height:8px; margin-top:8px; position:relative; }
+  .check .fill { background:#1E8449; width:43%; }
+  .check .mark { position:absolute; right:0; top:0; width:2px; height:100%; background:#C0392B; }
+  .check .foot { font-size:11px; color:#6B6B66; margin-top:7px; }
+  .navbar { position:absolute; bottom:0; left:0; right:0; background:#FFFFFF; display:flex; padding:3px 0 7px; border-top:1px solid #F0EEE8; }
+  .nav { flex:1; text-align:center; }
+  .nav .ind { width:16px; height:3px; border-radius:2px; background:transparent; margin:5px auto 0; }
+  .nav .lbl { font-size:11px; color:#6B6B66; margin-top:3px; }
+  .nav.on .ind { background:#185FA5; } .nav.on .lbl { color:#1A1A18; font-weight:bold; }
+  .nav .pill { display:inline-block; background:#185FA5; color:#FFFFFF; font-size:12px; font-weight:bold; padding:8px 15px; border-radius:999px; margin-top:2px; }
+</style>
+</head>
+<body>
+  <div class="sysbar"><span>18:42</span><span class="icons">▲ ▲ ▮ 87</span></div>
+  <div class="hd"><div class="t">统计</div><div class="import">导入</div></div>
+  <div class="month"><div class="arr">‹</div><div class="m">2026年12月</div><div class="arr">›</div></div>
+
+  <div class="card kpi">
+    <div class="c"><div class="lab">支出</div><div class="v" style="color:#C0392B">¥3,286.50</div></div>
+    <div class="c"><div class="lab">收入</div><div class="v" style="color:#1E8449">¥12,000.00</div></div>
+    <div class="c"><div class="lab">结余</div><div class="v" style="color:#1A1A18">¥8,713.50</div></div>
+  </div>
+
+  <div class="card">
+    <div class="secline"><div class="t">分类占比</div><div class="n">共 47 笔</div></div>
+    <div class="bars">
+      <div class="bar">
+        <div class="l1"><div class="cdot" style="background:#D9730D"></div><div class="nm">餐饮</div><div class="amt">¥1,236.80</div><div class="pct">37.6%</div><div class="chev">▾</div></div>
+        <div class="track"><div class="fill" style="background:#D9730D;width:37.6%"></div></div>
+        <div class="detail">
+          <div class="d"><div class="m">12-18 · 盒马鲜生</div><div class="a">¥86.40</div></div>
+          <div class="d"><div class="m">12-17 · 瑞幸咖啡</div><div class="a">¥19.90</div></div>
+          <div class="d"><div class="m">12-17 · 楼下面馆</div><div class="a">¥28.00</div></div>
+        </div>
+      </div>
+      <div class="bar">
+        <div class="l1"><div class="cdot" style="background:#B4488A"></div><div class="nm">购物</div><div class="amt">¥652.30</div><div class="pct">19.9%</div><div class="chev" style="visibility:hidden">▾</div></div>
+        <div class="track"><div class="fill" style="background:#B4488A;width:19.9%"></div></div>
+      </div>
+      <div class="bar">
+        <div class="l1"><div class="cdot" style="background:#3A7CA5"></div><div class="nm">交通</div><div class="amt">¥486.00</div><div class="pct">14.8%</div><div class="chev" style="visibility:hidden">▾</div></div>
+        <div class="track"><div class="fill" style="background:#3A7CA5;width:14.8%"></div></div>
+      </div>
+      <div class="bar">
+        <div class="l1"><div class="cdot" style="background:#0E8A7E"></div><div class="nm">生活缴费</div><div class="amt">¥399.00</div><div class="pct">12.1%</div><div class="chev" style="visibility:hidden">▾</div></div>
+        <div class="track"><div class="fill" style="background:#0E8A7E;width:12.1%"></div></div>
+      </div>
+      <div class="bar">
+        <div class="l1"><div class="cdot" style="background:#6B5B95"></div><div class="nm">住房</div><div class="amt">¥300.00</div><div class="pct">9.1%</div><div class="chev" style="visibility:hidden">▾</div></div>
+        <div class="track"><div class="fill" style="background:#6B5B95;width:9.1%"></div></div>
+      </div>
+      <div class="bar">
+        <div class="l1"><div class="cdot" style="background:#9A968C"></div><div class="nm">其他</div><div class="amt">¥212.40</div><div class="pct">6.5%</div><div class="chev" style="visibility:hidden">▾</div></div>
+        <div class="track"><div class="fill" style="background:#9A968C;width:6.5%"></div></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="card check">
+    <div class="hd2"><div class="t">未分类占比（合并口径）</div><div class="ok">达标 ✓</div></div>
+    <div class="track"><div class="fill"></div><div class="mark"></div></div>
+    <div class="foot">= 无商户名 + 有商户未命中，同为兜底分类　·　验收线 15%　·　条形按占验收线的比例绘制</div>
+  </div>
+
+  <div class="navbar">
+    <div class="nav"><div class="ind"></div><div class="lbl">流水</div></div>
+    <div class="nav"><div class="pill">＋ 记一笔</div></div>
+    <div class="nav on"><div class="ind"></div><div class="lbl">统计</div></div>
+  </div>
+</body>
+</html>

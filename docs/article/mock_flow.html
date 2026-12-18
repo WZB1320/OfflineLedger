@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+<meta charset="UTF-8">
+<style>
+  * { margin:0; padding:0; box-sizing:border-box; font-family:"Microsoft YaHei","PingFang SC",sans-serif; }
+  body { width:390px; height:844px; background:#FFFFFF; overflow:hidden; }
+  .sysbar { height:24px; background:#FFFFFF; display:flex; align-items:center; justify-content:space-between; padding:0 16px; font-size:11px; color:#1A1A18; }
+  .sysbar .icons { letter-spacing:2px; font-size:10px; }
+  .hd { display:flex; align-items:center; padding:8px 16px 6px; }
+  .hd .t { flex:1; font-size:16px; font-weight:bold; color:#1A1A18; }
+  .hd .import { font-size:13px; color:#185FA5; padding:4px 6px; }
+  .month { display:flex; align-items:center; padding:0 16px 10px; }
+  .month .arr { width:32px; text-align:center; font-size:18px; color:#185FA5; }
+  .month .m { flex:1; text-align:center; font-size:13px; font-weight:bold; color:#1A1A18; padding:6px 0; }
+  .summary { margin:0 16px 10px; background:#042C53; border-radius:12px; padding:13px 15px; }
+  .summary .lab { font-size:11px; color:rgba(255,255,255,.68); }
+  .summary .exp { font-size:25px; font-weight:bold; color:#FFFFFF; margin-top:2px; }
+  .summary .srow { display:flex; margin-top:9px; padding-top:9px; }
+  .summary .cell { flex:1; }
+  .summary .cell.r { text-align:right; }
+  .summary .cell .v { font-size:13px; font-weight:bold; color:#FFFFFF; margin-top:1px; }
+  .summary .cell.r .v { color:#8FD5A6; }
+  .statusbar { display:flex; align-items:center; padding:7px 16px; }
+  .dot { width:7px; height:7px; border-radius:50%; background:#1E8449; margin-right:5px; flex:none; }
+  .statusbar .s1 { flex:1; font-size:11px; color:#6B6B66; white-space:nowrap; overflow:hidden; }
+  .statusbar .s2 { font-size:11px; color:#6B6B66; margin-left:8px; white-space:nowrap; }
+  .chips { display:flex; padding:9px 16px 10px; }
+  .chip { padding:3px 10px; border:1px solid #E4E2DC; border-radius:999px; font-size:12px; color:#6B6B66; margin-right:7px; background:#FFFFFF; }
+  .chip.on { background:#E8F0F8; border-color:#185FA5; color:#185FA5; font-weight:bold; }
+  .dayhdr { font-size:11px; color:#6B6B66; padding:6px 16px 4px; background:#FFFFFF; border-top:1px solid #F0EEE8; }
+  .row { display:flex; align-items:center; padding:11px 16px; background:#FFFFFF; }
+  .row .cdot { width:9px; height:9px; border-radius:50%; margin:6px 10px 0 0; flex:none; }
+  .row .cdot.uncat { background:transparent; border:1px dashed #B45309; }
+  .row .mid { flex:1; min-width:0; }
+  .row .l1 { display:flex; align-items:center; }
+  .row .cat { flex:1; font-size:15px; color:#1A1A18; white-space:nowrap; overflow:hidden; }
+  .row .tag { font-size:10px; color:#6B6B66; background:#EFEDE7; border-radius:3px; padding:1px 5px; margin-left:6px; }
+  .row .meta { font-size:12px; color:#6B6B66; margin-top:3px; white-space:nowrap; overflow:hidden; }
+  .row .meta .warn { color:#B45309; }
+  .row .amt { font-size:16px; font-weight:bold; margin-left:12px; flex:none; }
+  .exp { color:#C0392B; } .inc { color:#1E8449; }
+  .row.uncatrow { background:#FFFCF6; }
+  .navbar { position:absolute; bottom:0; left:0; right:0; background:#FFFFFF; display:flex; padding:3px 0 7px; border-top:1px solid #F0EEE8; }
+  .nav { flex:1; text-align:center; }
+  .nav .ind { width:16px; height:3px; border-radius:2px; background:transparent; margin:5px auto 0; }
+  .nav .lbl { font-size:11px; color:#6B6B66; margin-top:3px; }
+  .nav.on .ind { background:#185FA5; } .nav.on .lbl { color:#1A1A18; font-weight:bold; }
+  .nav .pill { display:inline-block; background:#185FA5; color:#FFFFFF; font-size:12px; font-weight:bold; padding:8px 15px; border-radius:999px; margin-top:2px; }
+</style>
+</head>
+<body>
+  <div class="sysbar"><span>18:42</span><span class="icons">▲ ▲ ▮ 87</span></div>
+  <div class="hd"><div class="t">我的账单</div><div class="import">导入</div></div>
+  <div class="month"><div class="arr">‹</div><div class="m">2026年12月</div><div class="arr">›</div></div>
+  <div class="summary">
+    <div class="lab">本月支出</div>
+    <div class="exp">¥3,286.50</div>
+    <div class="srow">
+      <div class="cell"><div class="lab">本月收入</div><div class="v">¥12,000.00</div></div>
+      <div class="cell r"><div class="lab">结余</div><div class="v">+¥8,713.50</div></div>
+    </div>
+  </div>
+  <div class="statusbar"><div class="dot"></div><div class="s1">监听：运行中</div><div class="s2">最近导入账单 3 天前</div></div>
+  <div class="chips"><div class="chip on">全部</div><div class="chip">支出</div><div class="chip">收入</div><div class="chip">未分类 3</div></div>
+
+  <div class="dayhdr">12月18日 周五</div>
+  <div class="row"><div class="cdot" style="background:#D9730D"></div><div class="mid"><div class="l1"><div class="cat">买菜</div></div><div class="meta">17:32 · 盒马鲜生 · 支付宝</div></div><div class="amt exp">-¥86.40</div></div>
+  <div class="row"><div class="cdot" style="background:#3A7CA5"></div><div class="mid"><div class="l1"><div class="cat">打车</div></div><div class="meta">08:15 · 滴滴出行 · 微信</div></div><div class="amt exp">-¥23.50</div></div>
+
+  <div class="dayhdr">12月17日 周四</div>
+  <div class="row"><div class="cdot" style="background:#D9730D"></div><div class="mid"><div class="l1"><div class="cat">零食饮料</div></div><div class="meta">14:20 · 瑞幸咖啡 · 支付宝</div></div><div class="amt exp">-¥19.90</div></div>
+  <div class="row"><div class="cdot" style="background:#D9730D"></div><div class="mid"><div class="l1"><div class="cat">午餐</div><div class="tag">手动</div></div><div class="meta">12:03 · 楼下面馆 · 微信</div></div><div class="amt exp">-¥28.00</div></div>
+  <div class="row"><div class="cdot" style="background:#0E8A7E"></div><div class="mid"><div class="l1"><div class="cat">话费网费</div></div><div class="meta">09:00 · 中国移动 · 支付宝</div></div><div class="amt exp">-¥99.00</div></div>
+  <div class="row uncatrow"><div class="cdot uncat"></div><div class="mid"><div class="l1"><div class="cat">未分类</div></div><div class="meta">19:05 · <span class="warn">未识别商户 · 待修正</span></div></div><div class="amt exp">-¥45.00</div></div>
+
+  <div class="dayhdr">12月15日 周二</div>
+  <div class="row"><div class="cdot" style="background:#5B7C99"></div><div class="mid"><div class="l1"><div class="cat">转账</div></div><div class="meta">10:00 · 工资入账 · 微信</div></div><div class="amt inc">+¥12,000.00</div></div>
+
+  <div class="navbar">
+    <div class="nav on"><div class="ind"></div><div class="lbl">流水</div></div>
+    <div class="nav"><div class="pill">＋ 记一笔</div></div>
+    <div class="nav"><div class="ind"></div><div class="lbl">统计</div></div>
+  </div>
+</body>
+</html>
