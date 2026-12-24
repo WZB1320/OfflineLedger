@@ -149,6 +149,8 @@
     <string name="category_add_as_top">作为新的一级分类</string>
     <string name="category_add_dup">已有同名分类，换个名字</string>
     <string name="category_add_done">已新增「%1$s」</string>
+    <string name="category_add_done_at_end">已新增「%1$s」；该一级下位置已满，它排在列表末尾</string>
+    <string name="category_add_invalid_parent">挂载位置已失效，请重新选择</string>
     <string name="category_preset_no_delete">预置分类不可删除</string>
     <string name="category_delete_title">删除「%1$s」？</string>
     <string name="category_delete_body">其下历史记录将归入「%1$s」，账不会丢。</string>

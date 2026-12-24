@@ -42,6 +42,7 @@ import com.ledger.offline.core.ServiceLocator
 import com.ledger.offline.data.AmountInput
 import com.ledger.offline.data.CategoryBreakdown
 import com.ledger.offline.data.CategoryDao
+import com.ledger.offline.data.CategoryMountChoice
 import com.ledger.offline.data.CategoryPresets
 import com.ledger.offline.data.FlowList
 import com.ledger.offline.data.MergeMatcher
@@ -1285,19 +1286,25 @@ class MainActivity : AppCompatActivity() {
         val radioGroup = android.widget.RadioGroup(this).apply {
             orientation = LinearLayout.VERTICAL
         }
-        fun option(label: String, value: String, checked: Boolean) =
+        // 按钮 id → parent_id（空串 = 新建一级）。RadioGroup 的互斥与 checkedRadioButtonId
+        // 全靠子 View 的 id 工作：不赋 id 又先置 isChecked，addView() 会把 mCheckedId
+        // 记成 NO_ID(-1)，之后 CheckedStateTracker 找不到旧按钮去取消，默认项就永远选着。
+        val mountOf = HashMap<Int, String>()
+        fun option(label: String, value: String) =
             android.widget.RadioButton(this@MainActivity).apply {
+                id = View.generateViewId()
                 text = label
                 setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
                 setTextColor(getColor(R.color.text_primary))
-                isChecked = checked
-                setOnClickListener { tag = value }
-                tag = value
+                mountOf[id] = value
             }
-        radioGroup.addView(option(getString(R.string.category_add_as_top), "", true))
+        val topOption = option(getString(R.string.category_add_as_top), CategoryMountChoice.AS_TOP)
+        radioGroup.addView(topOption)
         for (p in parents) {
-            radioGroup.addView(option(p.name, p.id, false))
+            radioGroup.addView(option(p.name, p.id))
         }
+        // 全部 addView 之后再 check：此刻按钮已有 id，mCheckedId 才登记得到真实 id
+        radioGroup.check(topOption.id)
 
         val container = verticalContainer().apply {
             addView(et)
@@ -1311,16 +1318,27 @@ class MainActivity : AppCompatActivity() {
             .setPositiveButton(R.string.add_save) { _, _ ->
                 val name = et.text.toString().trim()
                 if (name.isEmpty()) return@setPositiveButton
-                // RadioGroup 里选中项的 tag 即目标父级 id（空串 = 新建一级）
-                val parentId = radioGroup.findViewById<android.widget.RadioButton>(
-                    radioGroup.checkedRadioButtonId
-                )?.tag as? String ?: ""
-                if (!ServiceLocator.categoryDao.addCustom(name, parentId)) {
-                    toast(getString(R.string.category_add_dup))
-                } else {
-                    toast(getString(R.string.category_add_done, name))
-                    showCategoryManager()
-                    addPicker?.reload()
+                // 不再从 RadioButton 的 tag 反查：映射表是唯一口径，-1/未知 id 回退一级
+                val parentId = CategoryMountChoice.parentOf(radioGroup.checkedRadioButtonId, mountOf)
+                val result = ServiceLocator.categoryDao.addCustom(name, parentId)
+                when (result) {
+                    CategoryDao.AddResult.OK, CategoryDao.AddResult.OK_AT_END -> {
+                        toast(
+                            getString(
+                                if (result == CategoryDao.AddResult.OK_AT_END) {
+                                    R.string.category_add_done_at_end
+                                } else {
+                                    R.string.category_add_done
+                                },
+                                name
+                            )
+                        )
+                        showCategoryManager()
+                        addPicker?.reload()
+                    }
+                    CategoryDao.AddResult.INVALID_PARENT ->
+                        toast(getString(R.string.category_add_invalid_parent))
+                    else -> toast(getString(R.string.category_add_dup))
                 }
             }
             .setNegativeButton(android.R.string.cancel, null)

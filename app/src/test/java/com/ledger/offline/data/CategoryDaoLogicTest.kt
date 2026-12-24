@@ -134,6 +134,69 @@ class CategoryDaoLogicTest {
         assertTrue(map.values.all { it in CategoryPresets.TOP_IDS })
     }
 
+    // ------------------------------------------------------------ 新增分类落位（nextSortSlot）
+
+    private val presets = CategoryPresets.ALL.map {
+        Category(it.id, it.name, it.parentId, false, it.sort)
+    }
+
+    @Test
+    fun `挂在餐饮下紧跟该组最后一个二级`() {
+        val slot = CategoryDao.nextSortSlot(presets, "food")!!
+        assertEquals(19, slot.sort)   // 预置餐饮最后一个二级是 18
+        assertEquals(false, slot.atEnd)
+    }
+
+    @Test
+    fun `挂在没有二级的一级下紧跟父级`() {
+        assertEquals(121, CategoryDao.nextSortSlot(presets, "transfer")!!.sort)
+    }
+
+    @Test
+    fun `作为新的一级分类追加到末尾整十`() {
+        val slot = CategoryDao.nextSortSlot(presets, "")!!
+        assertEquals(140, slot.sort)
+        assertEquals(false, slot.atEnd)
+    }
+
+    @Test
+    fun `组内槽位占满时降级到末尾且不占整十槽位`() {
+        val full = presets + cat("c_full", "food", sort = 19, custom = true)
+        val slot = CategoryDao.nextSortSlot(full, "food")!!
+        assertTrue(slot.atEnd)
+        assertEquals(131, slot.sort)   // 全表 max=130，+1 不占整十
+    }
+
+    @Test
+    fun `候选位置已被别的行占用时降级`() {
+        val odd = listOf(
+            cat("food", sort = 10), cat("food.a", "food", sort = 11),
+            cat("transport", sort = 20), cat("ghost", sort = 12)
+        )
+        val slot = CategoryDao.nextSortSlot(odd, "food")!!
+        assertTrue("12 被占用，硬插会造成 sort 重复", slot.atEnd)
+        assertEquals(21, slot.sort)
+    }
+
+    @Test
+    fun `父级不是一级或不存在时返回 null`() {
+        // 拿二级当父级 = 造三级，addCustom 与纯逻辑两处都要挡
+        assertNull(CategoryDao.nextSortSlot(presets, "food.grocery"))
+        assertNull(CategoryDao.nextSortSlot(presets, "no-such"))
+    }
+
+    @Test
+    fun `按 sort 展示时新二级确实落在父级组里而不是列表末尾`() {
+        val slot = CategoryDao.nextSortSlot(presets, "food")!!
+        val after = (presets + cat("c_new", "food", sort = slot.sort, custom = true))
+            .sortedBy { it.sort }
+        val idx = after.indexOfFirst { it.id == "c_new" }
+        assertEquals("food", after[idx - 1].parentId)
+        assertTrue(idx < after.indexOfFirst { it.id == "transport" })
+        // 旧 nextSort() 会给 140，排在「其他(130)」之后 —— 这条断言会挂
+        assertTrue(after.last().id != "c_new")
+    }
+
     // ------------------------------------------------------------ 常用分类（topUsed）
 
     @Test

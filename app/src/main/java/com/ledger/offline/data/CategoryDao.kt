@@ -40,29 +40,34 @@ class CategoryDao(private val db: LedgerDb) {
      * 新增自定义分类。
      *
      * @param parentId 一级 id（挂成二级）；空串 = 新建一级
-     * @return false = 名字已被占用（预置与自定义共用一条 UNIQUE 约束，重名一律拦）
+     * @return [AddResult]：重名一律拦（预置与自定义共用一条 UNIQUE 约束）；
+     *         父级槽位满时仍会入账，但排在列表末尾（OK_AT_END），界面要说明白
      */
-    fun addCustom(name: String, parentId: String): Boolean {
+    fun addCustom(name: String, parentId: String): AddResult {
         val trimmed = name.trim()
-        if (trimmed.isEmpty()) return false
+        if (trimmed.isEmpty()) return AddResult.INVALID_NAME
+        val all = all()
         // parentId 必须是空串（一级）或某个一级的 id——不允许三级
-        if (parentId.isNotEmpty()) {
-            val parent = all().firstOrNull { it.id == parentId }
-                ?.takeIf { it.parentId.isEmpty() }
-                ?: return false
+        if (parentId.isNotEmpty() && all.none { it.id == parentId && it.parentId.isEmpty() }) {
+            return AddResult.INVALID_PARENT
         }
+        val slot = nextSortSlot(all, parentId) ?: return AddResult.INVALID_PARENT
         db.readableDatabase.rawQuery(
             "SELECT 1 FROM categories WHERE name = ? LIMIT 1", arrayOf(trimmed)
-        ).use { if (it.moveToFirst()) return false }
+        ).use { if (it.moveToFirst()) return AddResult.DUPLICATE_NAME }
 
         val values = ContentValues().apply {
             put("id", "c_" + UUID.randomUUID().toString().replace("-", ""))
             put("name", trimmed)
             put("parent_id", parentId)
             put("is_custom", 1)
-            put("sort", nextSort())
+            put("sort", slot.sort)
         }
-        return db.writableDatabase.insert("categories", null, values) != -1L
+        return if (db.writableDatabase.insert("categories", null, values) != -1L) {
+            if (slot.atEnd) AddResult.OK_AT_END else AddResult.OK
+        } else {
+            AddResult.DUPLICATE_NAME
+        }
     }
 
     /** 删除自定义分类。其下历史记录回退到父级（自定义一级删则回「其他」），不丢账 */
@@ -99,13 +104,41 @@ class CategoryDao(private val db: LedgerDb) {
     /** id → 顶级 id 的映射（含一级映射到自身）。调用方拿 `map[id] ?: id` 兜住未知 id */
     fun rollupMap(): Map<String, String> = rollup(all())
 
-    /** 新分类排在全表末尾（跨级跳号 +10，避免与任何既有 sort 相撞） */
-    private fun nextSort(): Int =
-        ((all().maxOfOrNull { it.sort } ?: 0) / 10 + 1) * 10
-
     enum class Removal { OK, NOT_FOUND, NOT_CUSTOM, HAS_CHILDREN }
 
+    enum class AddResult { OK, OK_AT_END, INVALID_NAME, DUPLICATE_NAME, INVALID_PARENT }
+
     companion object {
+
+        /**
+         * 新增分类该落在哪个 sort（纯逻辑，JVM 单测钉死）。
+         *
+         * 预置清单的编组规则：一级占整十（10/20/…），其二级紧跟其后（11…18）。
+         * 旧实现 nextSort() 对新一级与新二级一律「全表末尾下一个整十」，
+         * 挂在「餐饮」下的新二级于是拿到 140、排在「其他(130)」之后 ——
+         * 管理页按 sort 展示，看起来就是又多了一个独立的一级分类。
+         *
+         * @return null = parentId 不是合法的一级 id（调用方已校验，理论不会发生）
+         */
+        data class SortSlot(val sort: Int, val atEnd: Boolean)
+
+        fun nextSortSlot(categories: List<Category>, parentId: String): SortSlot? {
+            val maxSort = categories.maxOfOrNull { it.sort } ?: 0
+            if (parentId.isEmpty()) {
+                // 新一级：末尾下一个整十，不挤占任何既有组
+                return SortSlot((maxSort / 10 + 1) * 10, atEnd = false)
+            }
+            if (categories.none { it.id == parentId && it.parentId.isEmpty() }) return null
+            val group = categories.filter { it.id == parentId || it.parentId == parentId }
+            val candidate = group.maxOf { it.sort } + 1
+            // 组已满（撞上下一个一级的整十槽位）或候选位置被别的行占了：
+            // 降级到全表末尾 +1，不占整十槽位、不做全表平移（那是方案 3 的事）
+            return if (candidate % 10 == 0 || categories.any { it.sort == candidate }) {
+                SortSlot(maxSort + 1, atEnd = true)
+            } else {
+                SortSlot(candidate, atEnd = false)
+            }
+        }
 
         /**
          * 统计聚合用的 id 折叠表：任何 id → 一级 id。
